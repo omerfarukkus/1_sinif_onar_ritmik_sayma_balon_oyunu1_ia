@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>10'ar Ritmik Sayma Balon Oyunu</title>
+<!-- Google Fonts: Quicksand -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- FontAwesome for Icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+<style>
+body {
+font-family: 'Quicksand', sans-serif;
+background: linear-gradient(180deg, #87CEEB 0%, #E0F7FA 100%);
+overflow: hidden;
+touch-action: manipulation;
+}
+
+/* Oyun Alanı */
+#game-container {
+position: relative;
+width: 100%;
+height: 100vh;
+overflow: hidden;
+}
+
+/* Bulutlar */
+.cloud {
+position: absolute;
+background: rgba(255, 255, 255, 0.8);
+border-radius: 50px;
+animation: moveCloud linear infinite;
+z-index: 0;
+}
+@keyframes moveCloud {
+from { left: -200px; }
+to { left: 100%; }
+}
+
+/* Balon Stili */
+.balloon-wrapper {
+position: absolute;
+bottom: -150px;
+display: flex;
+flex-direction: column;
+align-items: center;
+cursor: pointer;
+transition: transform 0.1s;
+z-index: 10;
+will-change: transform, bottom;
+}
+
+.balloon-wrapper:active {
+transform: scale(0.95);
+}
+
+.balloon {
+width: 80px;
+height: 100px;
+background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.8), rgba(255,255,255,0) 20%), 
+var(--balloon-color);
+border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+box-shadow: inset -5px -5px 10px rgba(0,0,0,0.1), 2px 2px 5px rgba(0,0,0,0.2);
+display: flex;
+justify-content: center;
+align-items: center;
+font-size: 28px;
+font-weight: 800;
+color: white;
+position: relative;
+text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+border: 1px solid rgba(0,0,0,0.1);
+}
+
+.balloon::after {
+content: '';
+position: absolute;
+bottom: -10px;
+left: 50%;
+transform: translateX(-50%);
+width: 0;
+height: 0;
+border-left: 5px solid transparent;
+border-right: 5px solid transparent;
+border-top: 10px solid var(--balloon-color);
+}
+
+.balloon-string {
+width: 2px;
+height: 60px;
+background: rgba(255, 255, 255, 0.6);
+margin-top: -2px;
+}
+
+/* Puan Popup Animasyonu */
+.score-popup {
+position: absolute;
+font-weight: bold;
+font-size: 24px;
+animation: floatUpFade 1s forwards;
+pointer-events: none;
+z-index: 50;
+text-shadow: 2px 2px 0 #fff;
+}
+
+@keyframes floatUpFade {
+0% { transform: translateY(0) scale(1); opacity: 1; }
+100% { transform: translateY(-50px) scale(1.5); opacity: 0; }
+}
+
+/* UI Elemanları */
+.question-box {
+background: rgba(255, 255, 255, 0.9);
+border-radius: 20px;
+box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+border: 4px solid #FCD34D;
+}
+
+.heart {
+color: #EF4444;
+transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.heart.lost {
+transform: scale(0);
+opacity: 0;
+}
+
+/* Star Rating */
+.star {
+color: #D1D5DB;
+font-size: 3rem;
+transition: color 0.5s;
+}
+.star.filled {
+color: #FBBF24;
+animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+@keyframes popIn {
+0% { transform: scale(0); }
+100% { transform: scale(1); }
+}
+
+/* Mobil Optimizasyon */
+@media (min-width: 768px) {
+.balloon { width: 100px; height: 120px; font-size: 32px; }
+.balloon-string { height: 80px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Oyun Konteyneri -->
+<div id="game-container">
+
+<!-- Arkaplan Bulutları (JS ile çoğaltılacak) -->
+<div id="clouds-container"></div>
+
+<!-- Üst Bilgi Paneli -->
+<div class="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-40 pointer-events-none">
+<!-- Canlar -->
+<div class="flex gap-1" id="lives-container">
+<i class="fa-solid fa-heart heart text-2xl md:text-3xl drop-shadow-md"></i>
+<i class="fa-solid fa-heart heart text-2xl md:text-3xl drop-shadow-md"></i>
+<i class="fa-solid fa-heart heart text-2xl md:text-3xl drop-shadow-md"></i>
+<i class="fa-solid fa-heart heart text-2xl md:text-3xl drop-shadow-md"></i>
+</div>
+
+<!-- Skor ve İlerleme -->
+<div class="flex flex-col items-end gap-1">
+<div class="bg-white px-4 py-1 rounded-full shadow-lg border-2 border-blue-400">
+<span class="text-blue-600 font-bold text-xl md:text-2xl">Puan: <span id="score-display">0</span></span>
+</div>
+<div class="bg-yellow-100 px-3 py-1 rounded-full shadow-md text-yellow-700 font-bold text-sm">
+Soru: <span id="question-counter">1</span>/15
+</div>
+</div>
+</div>
+
+<!-- Soru Kutusu -->
+<div class="absolute top-20 left-1/2 transform -translate-x-1/2 w-11/12 max-w-lg z-30">
+<div class="question-box p-4 md:p-6 text-center">
+<h2 class="text-gray-500 font-semibold mb-2 text-sm md:text-base">Boşluğa hangi sayı gelmeli?</h2>
+<div id="sequence-display" class="flex justify-center items-center gap-2 md:gap-4 text-2xl md:text-4xl font-bold text-gray-800 flex-wrap">
+<!-- Sayılar buraya gelecek -->
+<span>10</span>
+<i class="fa-solid fa-arrow-right text-blue-300 text-lg"></i>
+<span>20</span>
+<i class="fa-solid fa-arrow-right text-blue-300 text-lg"></i>
+<span class="text-red-500 bg-red-100 px-2 rounded border border-red-200">?</span>
+<i class="fa-solid fa-arrow-right text-blue-300 text-lg"></i>
+<span>40</span>
+</div>
+</div>
+</div>
+
+<!-- Balonlar İçin Alan -->
+<div id="balloons-area" class="w-full h-full absolute top-0 left-0 z-20 overflow-hidden">
+<!-- Balonlar JS ile eklenecek -->
+</div>
+
+<!-- Başlangıç Ekranı -->
+<div id="start-screen" class="absolute inset-0 bg-white/90 backdrop-blur-sm z-50 flex flex-col justify-center items-center text-center p-6">
+<h1 class="text-4xl md:text-5xl font-bold text-blue-600 mb-2 drop-shadow-sm">Ritmik Balonlar</h1>
+<p class="text-xl text-gray-600 font-bold mb-6">10'ar Ritmik Sayma Oyunu</p>
+
+<div class="bg-blue-50 p-6 rounded-2xl border-2 border-blue-200 max-w-md w-full mb-8 shadow-inner">
+<h3 class="text-lg font-bold text-blue-800 mb-3 border-b border-blue-200 pb-2">NASIL OYNANIR?</h3>
+<ul class="text-left text-gray-700 space-y-2 text-sm md:text-base">
+<li><i class="fa-solid fa-arrow-up text-blue-500 mr-2"></i> Yukarıdaki örüntüye bak.</li>
+<li><i class="fa-solid fa-question text-red-500 mr-2"></i> Eksik sayıyı bul.</li>
+<li><i class="fa-solid fa-hand-pointer text-green-500 mr-2"></i> Doğru balona tıkla!</li>
+<li><i class="fa-solid fa-check text-green-600 mr-2"></i> Doğru cevap: <b>+10 Puan</b></li>
+<li><i class="fa-solid fa-xmark text-red-600 mr-2"></i> Yanlış cevap: <b>-5 Puan</b> ve 1 Can gider.</li>
+<li><i class="fa-solid fa-heart text-red-500 mr-2"></i> Toplam <b>4 canın</b> var.</li>
+</ul>
+</div>
+
+<button onclick="game.start()" class="bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-4 px-12 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 border-b-4 border-green-700">
+BAŞLA <i class="fa-solid fa-play ml-2"></i>
+</button>
+</div>
+
+<!-- Oyun Sonu Ekranı -->
+<div id="end-screen" class="hidden absolute inset-0 bg-white/95 z-50 flex flex-col justify-center items-center text-center p-6">
+<h2 id="end-title" class="text-4xl font-bold text-gray-800 mb-4">Oyun Bitti!</h2>
+
+<div class="flex gap-2 mb-6" id="stars-container">
+<i class="fa-solid fa-star star"></i>
+<i class="fa-solid fa-star star"></i>
+<i class="fa-solid fa-star star"></i>
+</div>
+
+<div class="bg-yellow-50 p-6 rounded-xl border-2 border-yellow-200 mb-8 w-full max-w-sm">
+<p class="text-gray-600 mb-2">Toplam Puanın</p>
+<div class="text-5xl font-bold text-blue-600 mb-4" id="final-score">0</div>
+<p class="text-sm text-gray-500" id="feedback-text">Gayet iyi!</p>
+</div>
+
+<button onclick="game.start()" class="bg-blue-500 hover:bg-blue-600 text-white text-xl font-bold py-3 px-10 rounded-full shadow-lg transform transition hover:scale-105 border-b-4 border-blue-700">
+Tekrar Oyna <i class="fa-solid fa-rotate-right ml-2"></i>
+</button>
+</div>
+
+</div>
+
+<script>
+const GameConfig = {
+totalQuestions: 15,
+initialLives: 4,
+winScore: 10,
+loseScore: 5,
+maxScore: 150, // 15 * 10
+balloonColors: ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEEAD', '#FF9F43']
+};
+
+class RhythmicGame {
+constructor() {
+this.score = 0;
+this.lives = GameConfig.initialLives;
+this.currentQuestionIndex = 0;
+this.currentQuestion = null;
+this.isGameOver = false;
+this.balloons = [];
+this.animationFrame = null;
+
+// Elements
+this.container = document.getElementById('game-container');
+this.balloonsArea = document.getElementById('balloons-area');
+this.scoreDisplay = document.getElementById('score-display');
+this.livesContainer = document.getElementById('lives-container');
+this.questionCounter = document.getElementById('question-counter');
+this.sequenceDisplay = document.getElementById('sequence-display');
+this.startScreen = document.getElementById('start-screen');
+this.endScreen = document.getElementById('end-screen');
+
+this.initClouds();
+}
+
+initClouds() {
+const cloudContainer = document.getElementById('clouds-container');
+for(let i = 0; i < 5; i++) {
+const cloud = document.createElement('div');
+cloud.className = 'cloud';
+cloud.style.width = Math.random() * 100 + 100 + 'px';
+cloud.style.height = Math.random() * 40 + 40 + 'px';
+cloud.style.top = Math.random() * 60 + '%';
+cloud.style.left = Math.random() * 100 + '%';
+cloud.style.animationDuration = Math.random() * 20 + 20 + 's';
+cloud.style.opacity = Math.random() * 0.5 + 0.3;
+cloudContainer.appendChild(cloud);
+}
+}
+
+start() {
+this.score = 0;
+this.lives = GameConfig.initialLives;
+this.currentQuestionIndex = 0;
+this.isGameOver = false;
+
+this.startScreen.classList.add('hidden');
+this.endScreen.classList.add('hidden');
+
+this.updateUI();
+this.resetLivesUI();
+this.nextQuestion();
+
+if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
+this.gameLoop();
+}
+
+generateQuestion() {
+// Determine pattern: Forward or Backward
+const isForward = Math.random() > 0.4; // Slightly more forward questions
+const start = Math.floor(Math.random() * 6) * 10 + (isForward ? 0 : 40); 
+// Ensure range is mostly 0-100.
+
+let sequence = [];
+for(let i = 0; i < 4; i++) {
+if (isForward) sequence.push(start + (i * 10));
+else sequence.push(start - (i * 10));
+}
+
+// Randomly hide one position (1, 2, or 3 - keeping index 0 visible usually helps pattern recognition)
+const hiddenIndex = Math.floor(Math.random() * 3) + 1; 
+const answer = sequence[hiddenIndex];
+
+return {
+sequence: sequence,
+hiddenIndex: hiddenIndex,
+answer: answer
+};
+}
+
+renderQuestion() {
+this.sequenceDisplay.innerHTML = '';
+this.currentQuestion.sequence.forEach((num, index) => {
+if (index === this.currentQuestion.hiddenIndex) {
+this.sequenceDisplay.innerHTML += `
+<span class="text-red-500 bg-red-100 px-3 py-1 rounded-lg border-2 border-red-300 shadow-sm">?</span>
+`;
+} else {
+this.sequenceDisplay.innerHTML += `<span>${num}</span>`;
+}
+
+if (index < this.currentQuestion.sequence.length - 1) {
+this.sequenceDisplay.innerHTML += `<i class="fa-solid fa-arrow-right text-blue-300 text-lg mx-1 md:mx-2"></i>`;
+}
+});
+}
+
+spawnBalloons() {
+this.balloonsArea.innerHTML = ''; // Clear existing
+this.balloons = [];
+
+const correctAnswer = this.currentQuestion.answer;
+// Generate distractors
+let options = new Set([correctAnswer]);
+while(options.size < 3) {
+let offset = (Math.floor(Math.random() * 4) + 1) * 10; // 10, 20, 30...
+if(Math.random() > 0.5) offset = -offset;
+
+let val = correctAnswer + offset;
+// Keep options somewhat realistic (0-100) but allow negatives if logic dictates
+if (val < 0) val = val + 20; 
+
+// Simple logic to ensure unique wrong answers
+if (val === correctAnswer) val += 10;
+
+options.add(val);
+}
+
+const optionsArray = Array.from(options).sort(() => Math.random() - 0.5);
+
+optionsArray.forEach((val, index) => {
+const wrapper = document.createElement('div');
+wrapper.className = 'balloon-wrapper';
+
+// Spread balloons horizontally
+const leftPos = 15 + (index * 35); // 15%, 50%, 85% roughly
+wrapper.style.left = `${leftPos}%`;
+
+// Random starting vertical offset so they don't look like a solid line
+const bottomOffset = Math.random() * 100 - 150; 
+wrapper.style.bottom = `${bottomOffset}px`;
+
+// Random color
+const color = GameConfig.balloonColors[Math.floor(Math.random() * GameConfig.balloonColors.length)];
+
+wrapper.innerHTML = `
+<div class="balloon" style="--balloon-color: ${color}">
+${val}
+</div>
+<div class="balloon-string"></div>
+`;
+
+// Click Event
+wrapper.onclick = (e) => this.handleBalloonClick(val, e.clientX, e.clientY, wrapper);
+
+// Touch Event (for faster mobile response)
+wrapper.ontouchstart = (e) => {
+e.preventDefault(); // Prevent double firing
+const touch = e.touches[0];
+this.handleBalloonClick(val, touch.clientX, touch.clientY, wrapper);
+};
+
+this.balloonsArea.appendChild(wrapper);
+
+// Store speed
+this.balloons.push({
+element: wrapper,
+speed: Math.random() * 1 + 1.5, // Speed between 1.5 and 2.5
+y: parseFloat(bottomOffset)
+});
+});
+}
+
+gameLoop() {
+if (this.isGameOver) return;
+
+this.balloons.forEach(b => {
+b.y += b.speed;
+b.element.style.bottom = `${b.y}px`;
+
+// Loop balloons if they go off screen
+if (b.y > window.innerHeight + 100) {
+b.y = -150;
+// Randomize X slightly on respawn for variety
+// (Optional simple implementation keeping same track)
+}
+});
+
+this.animationFrame = requestAnimationFrame(() => this.gameLoop());
+}
+
+handleBalloonClick(value, x, y, element) {
+if (this.isGameOver) return;
+
+if (value === this.currentQuestion.answer) {
+// Correct
+this.score += GameConfig.winScore;
+this.showFeedback(x, y, `+${GameConfig.winScore}`, 'text-green-600');
+this.playSuccessEffect();
+this.nextQuestion();
+} else {
+// Wrong
+this.score -= GameConfig.loseScore;
+if (this.score < 0) this.score = 0;
+this.lives--;
+this.showFeedback(x, y, `-${GameConfig.loseScore}`, 'text-red-600');
+this.updateLivesUI();
+
+// Pop animation
+element.style.transform = 'scale(1.2)';
+setTimeout(() => element.style.transform = 'scale(0)', 100);
+
+if (this.lives <= 0) {
+this.endGame(false);
+} else {
+// Just respawn this balloon or all? 
+// Prompt says: "When wrong, go to other screen and lose life" -> implies transition.
+// Let's just regenerate balloons for same question to be forgiving,
+// OR move to next question? 
+// Usually better to move to next question in timed games, but for learning, 
+// let's move to next question to prevent getting stuck.
+setTimeout(() => this.nextQuestion(), 500);
+}
+}
+this.updateUI();
+}
+
+nextQuestion() {
+if (this.currentQuestionIndex >= GameConfig.totalQuestions) {
+this.endGame(true);
+return;
+}
+
+this.currentQuestionIndex++;
+this.updateUI();
+
+this.currentQuestion = this.generateQuestion();
+this.renderQuestion();
+this.spawnBalloons();
+}
+
+showFeedback(x, y, text, colorClass) {
+const feedback = document.createElement('div');
+feedback.className = `score-popup ${colorClass}`;
+feedback.innerText = text;
+feedback.style.left = `${x}px`;
+feedback.style.top = `${y}px`;
+document.body.appendChild(feedback);
+setTimeout(() => feedback.remove(), 1000);
+}
+
+playSuccessEffect() {
+// Visual flash on sequence
+this.sequenceDisplay.classList.add('scale-110', 'transition-transform');
+setTimeout(() => this.sequenceDisplay.classList.remove('scale-110'), 200);
+}
+
+updateUI() {
+this.scoreDisplay.innerText = this.score;
+this.questionCounter.innerText = Math.min(this.currentQuestionIndex, GameConfig.totalQuestions);
+}
+
+resetLivesUI() {
+const hearts = this.livesContainer.children;
+for(let h of hearts) {
+h.classList.remove('lost', 'text-gray-300');
+h.classList.add('text-red-500');
+}
+}
+
+updateLivesUI() {
+const hearts = this.livesContainer.children;
+// Index starts at 0. If lives is 3, index 3 (4th heart) should be grey.
+// 4 lives: 0,1,2,3 visible.
+// 3 lives: 0,1,2 visible. 3 hidden.
+if (this.lives < 4 && this.lives >= 0) {
+hearts[this.lives].classList.add('lost'); 
+}
+}
+
+endGame(finished) {
+this.isGameOver = true;
+cancelAnimationFrame(this.animationFrame);
+
+this.endScreen.classList.remove('hidden');
+document.getElementById('final-score').innerText = this.score;
+
+const title = document.getElementById('end-title');
+const feedback = document.getElementById('feedback-text');
+const stars = document.querySelectorAll('.star');
+
+// Reset stars
+stars.forEach(s => s.classList.remove('filled'));
+
+if (this.lives <= 0) {
+title.innerText = "Canın Kalmadı!";
+title.className = "text-4xl font-bold text-red-500 mb-4";
+feedback.innerText = "Biraz daha çalışmalısın.";
+} else {
+title.innerText = "Tebrikler!";
+title.className = "text-4xl font-bold text-green-500 mb-4";
+
+// Star Logic
+let starCount = 1;
+if (this.score >= 100) starCount = 2;
+if (this.score >= 140) starCount = 3;
+
+feedback.innerText = starCount === 3 ? "Mükemmel Saydın!" : "Çok İyisin!";
+
+// Animate Stars sequentially
+for(let i=0; i<starCount; i++) {
+setTimeout(() => {
+stars[i].classList.add('filled');
+}, i * 300);
+}
+}
+}
+}
+
+// Oyunu Başlat
+const game = new RhythmicGame();
+</script>
+</body>
+</html>
